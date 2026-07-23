@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>hz — frequency music</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,300;0,400;1,300&family=DM+Sans:wght@200;300;400&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#06040f;
+  --surface:rgba(255,255,255,0.03);
+  --border:rgba(255,255,255,0.07);
+  --text:rgba(255,255,255,0.85);
+  --dim:rgba(255,255,255,0.28);
+  --accent:#a78bfa;
+  --accent2:#f472b6;
+}
+html,body{width:100%;height:100%;background:var(--bg);color:var(--text);font-family:'DM Sans',sans-serif;overflow:hidden}
+
+#viz{position:fixed;inset:0;z-index:0}
+
+#ui{
+  position:fixed;inset:0;z-index:10;
+  display:grid;
+  grid-template-rows:1fr auto;
+  padding:2.5rem;
+  gap:1.5rem;
+  pointer-events:none;
+}
+
+#centre{
+  display:flex;flex-direction:column;
+  align-items:center;justify-content:center;
+  gap:0.6rem;
+  pointer-events:none;
+}
+#freq-wrap{
+  display:flex;align-items:baseline;gap:0.5rem;
+  pointer-events:all;
+}
+#freq-input{
+  font-family:'DM Mono',monospace;
+  font-size:clamp(4rem,12vw,9rem);
+  font-weight:300;
+  letter-spacing:-0.02em;
+  color:var(--text);
+  background:none;border:none;outline:none;
+  width:5ch;
+  text-align:right;
+  caret-color:var(--accent);
+  -moz-appearance:textfield;
+}
+#freq-input::-webkit-outer-spin-button,
+#freq-input::-webkit-inner-spin-button{-webkit-appearance:none}
+#hz-label{
+  font-family:'DM Mono',monospace;
+  font-size:clamp(1.2rem,3vw,2.2rem);
+  font-weight:300;
+  color:var(--dim);
+  letter-spacing:0.1em;
+  padding-bottom:0.5rem;
+}
+#freq-name{
+  font-size:0.72rem;letter-spacing:0.2em;text-transform:uppercase;
+  color:var(--accent);opacity:0;transition:opacity 0.4s;
+  font-family:'DM Mono',monospace;
+  height:1.2em;
+}
+#freq-name.visible{opacity:1}
+
+#slider-wrap{
+  pointer-events:all;
+  width:min(520px,80vw);
+  margin-top:0.8rem;
+}
+#freq-slider{
+  -webkit-appearance:none;appearance:none;
+  width:100%;height:1px;
+  background:var(--border);
+  outline:none;cursor:pointer;
+}
+#freq-slider::-webkit-slider-thumb{
+  -webkit-appearance:none;
+  width:14px;height:14px;
+  border-radius:50%;
+  background:var(--accent);
+  box-shadow:0 0 12px var(--accent);
+  transition:transform 0.15s,box-shadow 0.15s;
+}
+#freq-slider:hover::-webkit-slider-thumb{
+  transform:scale(1.4);
+  box-shadow:0 0 20px var(--accent),0 0 40px var(--accent2);
+}
+#slider-labels{
+  display:flex;justify-content:space-between;
+  margin-top:0.5rem;
+  font-family:'DM Mono',monospace;
+  font-size:0.6rem;letter-spacing:0.1em;
+  color:var(--dim);
+}
+
+#play-btn{
+  pointer-events:all;
+  margin-top:1.8rem;
+  width:56px;height:56px;border-radius:50%;
+  border:1px solid var(--border);
+  background:var(--surface);
+  cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+  transition:border-color 0.2s,box-shadow 0.3s,transform 0.15s;
+  backdrop-filter:blur(8px);
+}
+#play-btn:hover{
+  border-color:var(--accent);
+  box-shadow:0 0 24px rgba(167,139,250,0.3);
+  transform:scale(1.05);
+}
+#play-btn.playing{
+  border-color:var(--accent2);
+  box-shadow:0 0 32px rgba(244,114,182,0.35);
+}
+#play-btn svg{width:18px;height:18px;fill:var(--text)}
+
+#bottom{
+  display:flex;align-items:flex-end;justify-content:space-between;
+  gap:1rem;
+  pointer-events:all;
+}
+
+#wave-selector{
+  display:flex;gap:0.5rem;
+}
+.wave-btn{
+  font-family:'DM Mono',monospace;font-size:0.62rem;letter-spacing:0.12em;
+  text-transform:uppercase;color:var(--dim);
+  background:var(--surface);border:1px solid var(--border);
+  padding:0.45rem 0.85rem;border-radius:2px;cursor:pointer;
+  transition:color 0.2s,border-color 0.2s;
+}
+.wave-btn:hover,.wave-btn.active{
+  color:var(--text);border-color:rgba(255,255,255,0.25);
+}
+.wave-btn.active{color:var(--accent);border-color:var(--accent)}
+
+#preset-wrap{position:relative}
+#preset-btn{
+  font-family:'DM Mono',monospace;font-size:0.62rem;letter-spacing:0.12em;
+  text-transform:uppercase;color:var(--dim);
+  background:var(--surface);border:1px solid var(--border);
+  padding:0.45rem 1rem;border-radius:2px;cursor:pointer;
+  transition:color 0.2s,border-color 0.2s;
+  display:flex;align-items:center;gap:0.5rem;
+}
+#preset-btn:hover{color:var(--text);border-color:rgba(255,255,255,0.25)}
+#preset-btn svg{width:10px;height:10px;stroke:currentColor;fill:none;stroke-width:2;transition:transform 0.2s}
+#preset-btn.open svg{transform:rotate(180deg)}
+
+#preset-menu{
+  position:absolute;bottom:calc(100% + 0.5rem);right:0;
+  background:#0e0a1e;border:1px solid var(--border);
+  border-radius:4px;min-width:220px;
+  opacity:0;pointer-events:none;transform:translateY(6px);
+  transition:opacity 0.18s,transform 0.18s;
+  overflow:hidden;
+}
+#preset-menu.open{opacity:1;pointer-events:all;transform:translateY(0)}
+.preset-item{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0.65rem 1rem;cursor:pointer;
+  border-bottom:1px solid var(--border);
+  transition:background 0.15s;
+  gap:1rem;
+}
+.preset-item:last-child{border-bottom:none}
+.preset-item:hover{background:rgba(255,255,255,0.04)}
+.preset-hz{
+  font-family:'DM Mono',monospace;font-size:0.78rem;
+  color:var(--accent);min-width:4ch;
+}
+.preset-label{font-size:0.7rem;color:var(--dim);text-align:right;line-height:1.3}
+
+#harmonics-wrap{display:flex;align-items:center;gap:0.6rem}
+#harmonics-label{font-family:'DM Mono',monospace;font-size:0.62rem;letter-spacing:0.12em;text-transform:uppercase;color:var(--dim)}
+#harmonics-toggle{
+  width:32px;height:17px;border-radius:99px;
+  background:var(--border);border:none;cursor:pointer;
+  position:relative;transition:background 0.25s;padding:0;
+}
+#harmonics-toggle.on{background:var(--accent)}
+#harmonics-toggle::after{
+  content:'';position:absolute;top:2px;left:2px;
+  width:13px;height:13px;border-radius:50%;
+  background:#fff;transition:transform 0.2s;
+}
+#harmonics-toggle.on::after{transform:translateX(15px)}
+
+#binaural-wrap{display:flex;align-items:center;gap:0.6rem}
+#binaural-label{font-family:'DM Mono',monospace;font-size:0.62rem;letter-spacing:0.12em;text-transform:uppercase;color:var(--dim)}
+#binaural-toggle{
+  width:32px;height:17px;border-radius:99px;
+  background:var(--border);border:none;cursor:pointer;
+  position:relative;transition:background 0.25s;padding:0;
+}
+#binaural-toggle.on{background:var(--accent2)}
+#binaural-toggle::after{
+  content:'';position:absolute;top:2px;left:2px;
+  width:13px;height:13px;border-radius:50%;
+  background:#fff;transition:transform 0.2s;
+}
+#binaural-toggle.on::after{transform:translateX(15px)}
+
+#controls-right{display:flex;flex-direction:column;align-items:flex-end;gap:0.7rem}
+#controls-left{display:flex;flex-direction:column;gap:0.7rem}
+#toggles-row{display:flex;gap:1.2rem;align-items:center}
+
+#volume-wrap{
+  display:flex;align-items:center;gap:0.75rem;
+}
+#volume-label{
+  font-family:'DM Mono',monospace;font-size:0.62rem;letter-spacing:0.12em;
+  text-transform:uppercase;color:var(--dim);white-space:nowrap;
+}
+#volume-slider{
+  -webkit-appearance:none;appearance:none;
+  width:90px;height:1px;
+  background:var(--border);
+  outline:none;cursor:pointer;
+}
+#volume-slider::-webkit-slider-thumb{
+  -webkit-appearance:none;
+  width:12px;height:12px;
+  border-radius:50%;
+  background:var(--dim);
+  transition:background 0.2s,transform 0.15s;
+}
+#volume-slider:hover::-webkit-slider-thumb{
+  background:var(--text);
+  transform:scale(1.3);
+}
+</style>
+</head>
+<body>
+
+<canvas id="viz"></canvas>
+
+<div id="ui">
+  <div id="centre">
+    <div id="freq-wrap">
+      <input id="freq-input" type="number" min="10" max="2000" value="432" />
+      <span id="hz-label">hz</span>
+    </div>
+    <div id="freq-name"></div>
+    <div id="slider-wrap">
+      <input id="freq-slider" type="range" min="10" max="2000" value="432" step="1"/>
+      <div id="slider-labels"><span>10</span><span>500</span><span>1000</span><span>1500</span><span>2000</span></div>
+    </div>
+    <button id="play-btn" aria-label="Play / Stop">
+      <svg id="play-icon" viewBox="0 0 24 24"><polygon points="6,4 20,12 6,20"/></svg>
+    </button>
+  </div>
+
+  <div id="bottom">
+    <div id="controls-left">
+      <div id="wave-selector">
+        <button class="wave-btn active" data-wave="sine">sine</button>
+        <button class="wave-btn" data-wave="triangle">tri</button>
+        <button class="wave-btn" data-wave="sawtooth">saw</button>
+        <button class="wave-btn" data-wave="square">sqr</button>
+      </div>
+      <div id="toggles-row">
+        <div id="harmonics-wrap">
+          <button id="harmonics-toggle" aria-label="Harmonics"></button>
+          <span id="harmonics-label">harmonics</span>
+        </div>
+        <div id="binaural-wrap">
+          <button id="binaural-toggle" aria-label="Binaural"></button>
+          <span id="binaural-label">binaural</span>
+        </div>
+      </div>
+    </div>
+
+    <div id="controls-right">
+      <div id="volume-wrap">
+        <span id="volume-label">vol</span>
+        <input id="volume-slider" type="range" min="0" max="100" value="55"/>
+      </div>
+      <div id="preset-wrap">
+        <button id="preset-btn">
+          presets
+          <svg viewBox="0 0 10 6"><polyline points="1,1 5,5 9,1"/></svg>
+        </button>
+        <div id="preset-menu">
+          <div class="preset-item" data-hz="174"><span class="preset-hz">174</span><span class="preset-label">pain relief</span></div>
+          <div class="preset-item" data-hz="285"><span class="preset-hz">285</span><span class="preset-label">tissue healing</span></div>
+          <div class="preset-item" data-hz="396"><span class="preset-hz">396</span><span class="preset-label">liberation / root</span></div>
+          <div class="preset-item" data-hz="417"><span class="preset-hz">417</span><span class="preset-label">change / sacral</span></div>
+          <div class="preset-item" data-hz="432"><span class="preset-hz">432</span><span class="preset-label">natural tuning</span></div>
+          <div class="preset-item" data-hz="528"><span class="preset-hz">528</span><span class="preset-label">love / DNA repair</span></div>
+          <div class="preset-item" data-hz="639"><span class="preset-hz">639</span><span class="preset-label">connection</span></div>
+          <div class="preset-item" data-hz="741"><span class="preset-hz">741</span><span class="preset-label">awakening</span></div>
+          <div class="preset-item" data-hz="852"><span class="preset-hz">852</span><span class="preset-label">intuition</span></div>
+          <div class="preset-item" data-hz="963"><span class="preset-hz">963</span><span class="preset-label">crown / oneness</span></div>
+          <div class="preset-item" data-hz="40"><span class="preset-hz">40</span><span class="preset-label">gamma / focus</span></div>
+          <div class="preset-item" data-hz="10"><span class="preset-hz">10</span><span class="preset-label">alpha / calm</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
+<script>
+// ── STATE
+let playing = false;
+let currentHz = 432;
+let waveType = 'sine';
+let harmonicsOn = false;
+let binauralOn = false;
+
+// ── AUDIO NODES
+let masterGain, softAttack, mainOsc;
+let binauralOscL, binauralOscR, binauralGainL, binauralGainR, binauralMerger;
+let harmonicOscs = [];
+let analyser;
+
+function buildAudio(hz) {
+  teardown();
+
+  const ctx = Tone.context.rawContext || Tone.context._context || Tone.context;
+
+  // Analyser
+  analyser = ctx.createAnalyser();
+  analyser.fftSize = 2048;
+  analyser.smoothingTimeConstant = 0.88;
+
+  // Master gain → destination + analyser
+  const master = ctx.createGain();
+  master.gain.value = 0.55;
+  master.connect(ctx.destination);
+  master.connect(analyser);
+  masterGain = master;
+
+  // Envelope gain (attack ramp)
+  const envGain = ctx.createGain();
+  envGain.gain.setValueAtTime(0, ctx.currentTime);
+  envGain.gain.linearRampToValueAtTime(1, ctx.currentTime + 1.2);
+  envGain.connect(master);
+
+  if (binauralOn) {
+    const merger = ctx.createChannelMerger(2);
+    merger.connect(envGain);
+
+    const oscL = ctx.createOscillator();
+    const oscR = ctx.createOscillator();
+    const gL = ctx.createGain();
+    const gR = ctx.createGain();
+    gL.gain.value = 0.3;
+    gR.gain.value = 0.3;
+    oscL.type = waveType;
+    oscR.type = waveType;
+    oscL.frequency.value = hz;
+    oscR.frequency.value = hz + 8;
+    oscL.connect(gL); gL.connect(merger, 0, 0);
+    oscR.connect(gR); gR.connect(merger, 0, 1);
+    oscL.start(); oscR.start();
+    binauralOscL = oscL; binauralOscR = oscR;
+    binauralGainL = gL; binauralGainR = gR;
+    binauralMerger = merger;
+  } else {
+    const osc = ctx.createOscillator();
+    osc.type = waveType;
+    osc.frequency.value = hz;
+    const oscGain = ctx.createGain();
+    oscGain.gain.value = 0.28;
+    osc.connect(oscGain);
+    oscGain.connect(envGain);
+    osc.start();
+    mainOsc = osc;
+  }
+
+  // Harmonics
+  if (harmonicsOn) {
+    [2, 3, 4, 5].forEach((mult, i) => {
+      const hFreq = hz * mult;
+      if (hFreq > 18000) return;
+      const osc = ctx.createOscillator();
+      osc.type = waveType;
+      osc.frequency.value = hFreq;
+      const g = ctx.createGain();
+      g.gain.value = 0.12 / (i + 1);
+      osc.connect(g);
+      g.connect(envGain);
+      osc.start();
+      harmonicOscs.push({ osc, gain: g });
+    });
+  }
+}
+
+function teardown() {
+  try { if (mainOsc) { mainOsc.stop(); mainOsc = null; } } catch(e){}
+  harmonicOscs.forEach(({ osc }) => { try { osc.stop(); } catch(e){} });
+  harmonicOscs = [];
+  try { if (binauralOscL) { binauralOscL.stop(); binauralOscL = null; } } catch(e){}
+  try { if (binauralOscR) { binauralOscR.stop(); binauralOscR = null; } } catch(e){}
+  if (masterGain) { try { masterGain.disconnect(); } catch(e){} masterGain = null; }
+  analyser = null;
+}
+
+// ── VISUALISER
+const canvas = document.getElementById('viz');
+const ctx2d = canvas.getContext('2d');
+let W, H;
+
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+
+function hzToColor(hz, alpha = 1) {
+  const t = Math.log(Math.max(hz, 10) / 10) / Math.log(2000 / 10);
+  const r = Math.round(120 + t * 100);
+  const g = Math.round(20 + t * 160);
+  const b = Math.round(250 - t * 80);
+  return `rgba(${r},${g},${b},${alpha})`;
+}
+
+let phase = 0;
+const dataArr = new Uint8Array(2048);
+
+function draw() {
+  requestAnimationFrame(draw);
+  ctx2d.clearRect(0, 0, W, H);
+
+  const cx = W / 2, cy = H / 2;
+  const color = hzToColor(currentHz);
+
+  if (playing && analyser) {
+    analyser.getByteTimeDomainData(dataArr);
+
+    // Waveform
+    ctx2d.save();
+    ctx2d.strokeStyle = color;
+    ctx2d.lineWidth = 1.5;
+    ctx2d.shadowColor = color;
+    ctx2d.shadowBlur = 18;
+    ctx2d.globalAlpha = 0.7;
+    ctx2d.beginPath();
+    const sliceW = W / dataArr.length;
+    for (let i = 0; i < dataArr.length; i++) {
+      const v = dataArr[i] / 128 - 1;
+      const x = i * sliceW;
+      const y = cy + v * H * 0.22;
+      i === 0 ? ctx2d.moveTo(x, y) : ctx2d.lineTo(x, y);
+    }
+    ctx2d.stroke();
+    ctx2d.restore();
+
+    // Freq bars
+    analyser.getByteFrequencyData(dataArr);
+    const barCount = 80;
+    const barW = W / barCount;
+    ctx2d.save();
+    ctx2d.globalAlpha = 0.55;
+    for (let i = 0; i < barCount; i++) {
+      const val = dataArr[Math.floor(i * dataArr.length / barCount)] / 255;
+      const barH = val * H * 0.28;
+      const x = i * barW;
+      const grad = ctx2d.createLinearGradient(0, H, 0, H - barH);
+      grad.addColorStop(0, hzToColor(currentHz, 0.8));
+      grad.addColorStop(1, hzToColor(currentHz * 1.5, 0.1));
+      ctx2d.fillStyle = grad;
+      ctx2d.fillRect(x + 1, H - barH, barW - 2, barH);
+    }
+    ctx2d.restore();
+
+    // Pulse circle
+    analyser.getByteTimeDomainData(dataArr);
+    let sum = 0;
+    for (let i = 0; i < dataArr.length; i++) sum += Math.abs(dataArr[i] - 128);
+    const amp = sum / dataArr.length / 128;
+
+    const baseR = Math.min(W, H) * 0.06;
+    const pulseR = baseR + amp * Math.min(W, H) * 0.12;
+
+    const radGrad = ctx2d.createRadialGradient(cx, cy, 0, cx, cy, pulseR * 2);
+    radGrad.addColorStop(0, hzToColor(currentHz, 0.18));
+    radGrad.addColorStop(0.5, hzToColor(currentHz, 0.06));
+    radGrad.addColorStop(1, 'transparent');
+    ctx2d.save();
+    ctx2d.fillStyle = radGrad;
+    ctx2d.beginPath();
+    ctx2d.arc(cx, cy, pulseR * 2, 0, Math.PI * 2);
+    ctx2d.fill();
+    ctx2d.restore();
+
+    ctx2d.save();
+    ctx2d.strokeStyle = color;
+    ctx2d.lineWidth = 1;
+    ctx2d.globalAlpha = 0.5 + amp * 0.5;
+    ctx2d.shadowColor = color;
+    ctx2d.shadowBlur = 24;
+    ctx2d.beginPath();
+    ctx2d.arc(cx, cy, pulseR, 0, Math.PI * 2);
+    ctx2d.stroke();
+    ctx2d.restore();
+
+  } else {
+    // Idle breathing
+    phase += 0.008;
+    const idleR = Math.min(W, H) * 0.055 + Math.sin(phase) * Math.min(W, H) * 0.012;
+
+    const idleGrad = ctx2d.createRadialGradient(cx, cy, 0, cx, cy, idleR * 3);
+    idleGrad.addColorStop(0, hzToColor(currentHz, 0.08));
+    idleGrad.addColorStop(1, 'transparent');
+    ctx2d.save();
+    ctx2d.fillStyle = idleGrad;
+    ctx2d.beginPath();
+    ctx2d.arc(cx, cy, idleR * 3, 0, Math.PI * 2);
+    ctx2d.fill();
+    ctx2d.restore();
+
+    ctx2d.save();
+    ctx2d.strokeStyle = hzToColor(currentHz, 0.25);
+    ctx2d.lineWidth = 1;
+    ctx2d.beginPath();
+    ctx2d.arc(cx, cy, idleR, 0, Math.PI * 2);
+    ctx2d.stroke();
+    ctx2d.restore();
+  }
+}
+requestAnimationFrame(draw);
+
+// ── PRESET NAMES
+const PRESET_NAMES = {
+  174:'pain relief', 285:'tissue healing', 396:'liberation',
+  417:'change', 432:'natural tuning', 528:'love frequency',
+  639:'connection', 741:'awakening', 852:'intuition', 963:'crown',
+  40:'gamma / focus', 10:'alpha / calm'
+};
+
+function updateFreqName(hz) {
+  const el = document.getElementById('freq-name');
+  const name = PRESET_NAMES[Math.round(hz)];
+  el.textContent = name || '';
+  el.classList.toggle('visible', !!name);
+}
+
+// ── SYNC INPUT + SLIDER
+const freqInput = document.getElementById('freq-input');
+const freqSlider = document.getElementById('freq-slider');
+
+function setHz(hz, fromSlider = false) {
+  hz = Math.max(10, Math.min(2000, Math.round(hz)));
+  currentHz = hz;
+  freqInput.value = hz;
+  if (!fromSlider) freqSlider.value = hz;
+  updateFreqName(hz);
+
+  if (playing) {
+    if (binauralOn) {
+      // Rebuild binaural since native nodes need manual frequency set
+      buildAudio(hz);
+    } else {
+      if (mainOsc) mainOsc.frequency.setTargetAtTime(hz, Tone.context.currentTime, 0.1);
+      harmonicOscs.forEach(({ osc }, i) => {
+        osc.frequency.setTargetAtTime(hz * (i + 2), Tone.context.currentTime, 0.1);
+      });
+    }
+  }
+}
+
+freqInput.addEventListener('input', () => {
+  const v = Number(freqInput.value);
+  if (!isNaN(v)) setHz(v);
+});
+freqSlider.addEventListener('input', () => setHz(Number(freqSlider.value), true));
+
+// ── PLAY / STOP
+const playBtn = document.getElementById('play-btn');
+const playIcon = document.getElementById('play-icon');
+
+playBtn.addEventListener('click', async () => {
+  await Tone.start();
+  if (!playing) {
+    playing = true;
+    playBtn.classList.add('playing');
+    playIcon.innerHTML = '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>';
+    buildAudio(currentHz);
+  } else {
+    playing = false;
+    playBtn.classList.remove('playing');
+    playIcon.innerHTML = '<polygon points="6,4 20,12 6,20"/>';
+    teardown();
+  }
+});
+
+// ── WAVEFORM BUTTONS
+document.querySelectorAll('.wave-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.wave-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    waveType = btn.dataset.wave;
+    if (playing) buildAudio(currentHz);
+  });
+});
+
+// ── HARMONICS
+document.getElementById('harmonics-toggle').addEventListener('click', function() {
+  harmonicsOn = !harmonicsOn;
+  this.classList.toggle('on', harmonicsOn);
+  if (playing) buildAudio(currentHz);
+});
+
+// ── BINAURAL
+document.getElementById('binaural-toggle').addEventListener('click', function() {
+  binauralOn = !binauralOn;
+  this.classList.toggle('on', binauralOn);
+  if (playing) buildAudio(currentHz);
+});
+
+// ── PRESETS DROPDOWN
+const presetBtn = document.getElementById('preset-btn');
+const presetMenu = document.getElementById('preset-menu');
+
+presetBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const open = presetMenu.classList.toggle('open');
+  presetBtn.classList.toggle('open', open);
+});
+document.addEventListener('click', () => {
+  presetMenu.classList.remove('open');
+  presetBtn.classList.remove('open');
+});
+document.querySelectorAll('.preset-item').forEach(item => {
+  item.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setHz(Number(item.dataset.hz));
+    presetMenu.classList.remove('open');
+    presetBtn.classList.remove('open');
+  });
+});
+</script>
+</body>
+</html>
