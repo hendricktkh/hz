@@ -337,7 +337,7 @@ function buildAudio(hz) {
 
   // Master gain → destination + analyser
   const master = ctx.createGain();
-  master.gain.value = 0.55;
+  master.gain.value = Number(document.getElementById('volume-slider').value) / 100;
   master.connect(ctx.destination);
   master.connect(analyser);
   masterGain = master;
@@ -620,6 +620,12 @@ document.getElementById('binaural-toggle').addEventListener('click', function() 
   binauralOn = !binauralOn;
   this.classList.toggle('on', binauralOn);
   if (playing) buildAudio(currentHz);
+});
+
+// ── VOLUME
+document.getElementById('volume-slider').addEventListener('input', function() {
+  const v = Number(this.value) / 100;
+  if (masterGain) masterGain.gain.setTargetAtTime(v, Tone.context.currentTime, 0.02);
 });
 
 // ── PRESETS DROPDOWN
