@@ -625,7 +625,10 @@ document.getElementById('binaural-toggle').addEventListener('click', function() 
 // ── VOLUME
 document.getElementById('volume-slider').addEventListener('input', function() {
   const v = Number(this.value) / 100;
-  if (masterGain) masterGain.gain.setTargetAtTime(v, Tone.context.currentTime, 0.02);
+  if (masterGain) {
+    masterGain.gain.cancelScheduledValues(masterGain.context.currentTime);
+    masterGain.gain.setValueAtTime(v, masterGain.context.currentTime);
+  }
 });
 
 // ── PRESETS DROPDOWN
